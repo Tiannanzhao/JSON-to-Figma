@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON to Figma</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #1e1e1e;
+      --surface: #2c2c2c;
+      --surface2: #383838;
+      --border: #444;
+      --border-light: #555;
+      --text: #e0e0e0;
+      --text-secondary: #999;
+      --accent: #18a0fb;
+      --accent-hover: #0d8de0;
+      --success: #1bc47d;
+      --error: #f24822;
+      --warning: #f7c948;
+      --radius: 6px;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px 0;
+      flex-shrink: 0;
+    }
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo {
+      width: 22px;
+      height: 22px;
+      background: linear-gradient(135deg, #18a0fb 0%, #6b4fbb 100%);
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.5px;
+    }
+    .title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.2px;
+    }
+    .subtitle {
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 0;
+      padding: 12px 16px 0;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab {
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* ── Content area ── */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .content::-webkit-scrollbar { width: 6px; }
+    .content::-webkit-scrollbar-track { background: transparent; }
+    .content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .tab-panel { display: none; flex-direction: column; gap: 10px; }
+    .tab-panel.active { display: flex; }
+
+    /* ── Editor tab ── */
+    .editor-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .textarea-wrapper {
+      position: relative;
+    }
+    #json-input {
+      width: 100%;
+      height: 240px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+      font-size: 11.5px;
+      line-height: 1.6;
+      padding: 10px 12px;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s;
+      tab-size: 2;
+    }
+    #json-input:focus { border-color: var(--accent); }
+    #json-input::placeholder { color: var(--text-secondary); font-family: 'Inter', sans-serif; font-size: 12px; }
+    #json-input.error { border-color: var(--error); }
+
+    .char-count {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      font-size: 10px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .editor-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-sm {
+      flex: 1;
+      padding: 6px 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+    }
+    .btn-sm:hover { background: var(--border); color: var(--text); }
+
+    /* ── Options ── */
+    .options-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .option-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .option-label {
+      font-size: 11.5px;
+      color: var(--text);
+    }
+    .toggle {
+      position: relative;
+      width: 32px;
+      height: 18px;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--border);
+      border-radius: 9px;
+      transition: 0.2s;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 12px;
+      width: 12px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    input:checked + .slider { background: var(--accent); }
+    input:checked + .slider:before { transform: translateX(14px); }
+
+    /* ── Status ── */
+    .status-bar {
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      font-size: 12px;
+      font-weight: 500;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+    .status-bar.idle {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .status-bar.success {
+      background: rgba(27, 196, 125, 0.12);
+      border: 1px solid rgba(27, 196, 125, 0.3);
+      color: var(--success);
+    }
+    .status-bar.error {
+      background: rgba(242, 72, 34, 0.12);
+      border: 1px solid rgba(242, 72, 34, 0.3);
+      color: var(--error);
+    }
+    .status-bar.loading {
+      background: rgba(24, 160, 251, 0.1);
+      border: 1px solid rgba(24, 160, 251, 0.25);
+      color: var(--accent);
+    }
+    .status-icon { font-size: 14px; flex-shrink: 0; }
+    .status-text { flex: 1; line-height: 1.4; }
+
+    .error-list {
+      margin-top: 4px;
+      padding-left: 16px;
+      font-size: 11px;
+      opacity: 0.85;
+    }
+    .error-list li { margin-bottom: 2px; }
+
+    /* ── Main CTA button ── */
+    .footer {
+      padding: 10px 16px 14px;
+      flex-shrink: 0;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 10px;
+      background: var(--accent);
+      border: none;
+      border-radius: var(--radius);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      letter-spacing: -0.2px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { background: var(--surface2); color: var(--text-secondary); cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Converter tab ── */
+    .format-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .format-badge.unknown  { background: var(--surface2); color: var(--text-secondary); }
+    .format-badge.plugin   { background: rgba(27,196,125,.15); color: #1bc47d; border: 1px solid rgba(27,196,125,.3); }
+    .format-badge.figma-api  { background: rgba(24,160,251,.15); color: var(--accent); border: 1px solid rgba(24,160,251,.3); }
+    .format-badge.figma-file { background: rgba(24,160,251,.15); color: var(--accent); border: 1px solid rgba(24,160,251,.3); }
+    .format-badge.design-tokens { background: rgba(247,201,72,.15); color: #f7c948; border: 1px solid rgba(247,201,72,.3); }
+    .format-badge.data-array    { background: rgba(167,139,250,.15); color: #a78bfa; border: 1px solid rgba(167,139,250,.3); }
+
+    .converter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .converter-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    #conv-input, #conv-output {
+      width: 100%;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      padding: 10px 12px;
+      resize: none;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    #conv-input  { height: 190px; }
+    #conv-output { height: 140px; color: #b5cea8; }
+    #conv-input:focus, #conv-output:focus { border-color: var(--accent); }
+
+    .conv-status {
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 20px;
+    }
+    .btn-convert {
+      padding: 7px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .btn-convert:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-send {
+      width: 100%;
+      padding: 8px;
+      background: var(--surface2);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-send:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-send.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .format-hint {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .format-hint strong { color: var(--text); }
+
+    /* ── Templates tab ── */
+    .templates-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .template-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .template-card:hover {
+      border-color: var(--accent);
+      background: var(--surface2);
+    }
+    .template-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .template-info { flex: 1; }
+    .template-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+    .template-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+    .template-arrow {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    /* ── Docs tab ── */
+    .docs-section { display: flex; flex-direction: column; gap: 12px; }
+    .docs-group { }
+    .docs-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .docs-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+    .docs-item-header {
+      padding: 7px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      user-select: none;
+    }
+    .docs-item-header:hover { background: var(--surface2); }
+    .docs-item-body {
+      display: none;
+      padding: 0 12px 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+    .docs-item-body.open { display: block; }
+    .docs-item-body code {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 4px;
+      font-family: 'SF Mono', monospace;
+      font-size: 10.5px;
+      color: #f0c674;
+    }
+    .docs-item-body pre {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 10.5px;
+      color: #b5cea8;
+      overflow-x: auto;
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+    .chevron { transition: transform 0.2s; font-style: normal; }
+    .chevron.open { transform: rotate(90deg); }
+    .type-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      background: rgba(24,160,251,0.15);
+      border-radius: 10px;
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 600;
+      margin-right: 4px;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="header-title">
+      <div class="logo">J↗</div>
+      <div>
+        <div class="title">JSON to Figma</div>
+        <div class="subtitle">将 JSON 数据转换为 Figma 图层</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="editor">编辑器</div>
+    <div class="tab" data-tab="converter">转换器</div>
+    <div class="tab" data-tab="templates">模板</div>
+    <div class="tab" data-tab="docs">文档</div>
+  </div>
+
+  <div class="content">
+
+    <!-- ── Editor Panel ── -->
+    <div class="tab-panel active" id="panel-editor">
+      <div class="editor-label">JSON 输入</div>
+
+      <div class="textarea-wrapper">
+        <textarea id="json-input" spellcheck="false" placeholder='粘贴 JSON 或点击下方"模板"快速开始...
+
+示例:
+{
+  "type": "FRAME",
+  "name": "My Frame",
+  "width": 320,
+  "height": 200,
+  "fills": [{"type": "SOLID", "color": "#FFFFFF"}],
+  "children": [...]
+}'></textarea>
+        <span class="char-count" id="char-count">0 字符</span>
+      </div>
+
+      <div class="editor-actions">
+        <button class="btn-sm" id="btn-format">⌥ 格式化</button>
+        <button class="btn-sm" id="btn-clear">✕ 清空</button>
+        <button class="btn-sm" id="btn-copy">⎘ 复制</button>
+        <button class="btn-sm" id="btn-paste">⌘ 粘贴</button>
+      </div>
+
+      <div class="options-section">
+        <div class="option-row">
+          <span class="option-label">创建后自动选中</span>
+          <label class="toggle">
+            <input type="checkbox" id="opt-select" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="option-row">
+          <span class="option-label">自动缩放到视口</span>
+          <label class="toggle">
+            <input type="checkbox" id="opt-zoom" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="status-bar idle" id="status-bar">
+        <span class="status-icon">💡</span>
+        <span class="status-text" id="status-text">准备就绪 — 输入 JSON 后点击"创建图层"</span>
+      </div>
+    </div>
+
+    <!-- ── Converter Panel ── -->
+    <div class="tab-panel" id="panel-converter">
+
+      <div class="format-hint">
+        支持 <strong>4 种格式</strong>自动识别：Figma API 导出、Design Tokens（W3C/SD）、数据列表（JSON 数组）、插件原生格式。
+      </div>
+
+      <div class="converter-row">
+        <span class="converter-label">输入 JSON</span>
+        <span class="format-badge unknown" id="fmt-badge">未检测</span>
+      </div>
+      <textarea id="conv-input" spellcheck="false" placeholder='粘贴任意 JSON，支持：
+
+• Figma API 节点导出（含 absoluteBoundingBox）
+• Design Tokens（$value / $type 格式）
+• 数据数组（[{col: val}, ...] 表格数据）
+• 已是插件格式（直接透传）'></textarea>
+
+      <div class="converter-row">
+        <div class="conv-status" id="conv-status">
+          <span style="color:var(--text-secondary)">输入 JSON 后自动检测格式</span>
+        </div>
+        <button class="btn-convert" id="btn-convert">⟳ 转换</button>
+      </div>
+
+      <div class="converter-label">转换结果预览</div>
+      <textarea id="conv-output" readonly placeholder="转换结果将显示在这里…"></textarea>
+
+      <button class="btn-send" id="btn-send-editor" disabled>→ 发送到编辑器并创建</button>
+    </div>
+
+    <!-- ── Templates Panel ── -->
+    <div class="tab-panel" id="panel-templates">
+      <div class="templates-grid" id="templates-grid"></div>
+    </div>
+
+    <!-- ── Docs Panel ── -->
+    <div class="tab-panel" id="panel-docs">
+      <div class="docs-section">
+
+        <div class="docs-group">
+          <div class="docs-group-title">支持的节点类型</div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>FRAME / RECTANGLE / ELLIPSE / LINE</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <p>基础形状节点，支持 <code>width</code>、<code>height</code>、<code>cornerRadius</code>、<code>fills</code>、<code>strokes</code>。</p>
+              <p>FRAME 还支持 <strong>Auto Layout</strong>：<code>layoutMode</code>、<code>paddingLeft/Right/Top/Bottom</code>、<code>itemSpacing</code>。</p>
+            </div>
+          </div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>TEXT</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <p>文本节点，使用 <code>characters</code> 设置内容。</p>
+              <pre>"type": "TEXT",
+"characters": "Hello World",
+"fontSize": 16,
+"fontName": {"family": "Inter", "style": "Bold"},
+"fills": [{"type": "SOLID", "color": "#000000"}]</pre>
+            </div>
+          </div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>GROUP / VECTOR / STAR / POLYGON</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <p>GROUP 需要 <code>children</code> 数组。<br/>
+              STAR 支持 <code>pointCount</code>、<code>innerRadius</code>。<br/>
+              POLYGON 支持 <code>pointCount</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="docs-group">
+          <div class="docs-group-title">颜色格式</div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>支持三种颜色写法</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <pre>"color": "#FF5733"          // HEX
+"color": {"r":1,"g":0,"b":0} // 0-1 范围
+"color": {"r":255,"g":0,"b":0} // 0-255 自动识别</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="docs-group">
+          <div class="docs-group-title">通用属性</div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>位置、透明度、效果</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <pre>"x": 0, "y": 0
+"opacity": 0.8
+"rotation": 45
+"visible": true
+"blendMode": "MULTIPLY"
+"effects": [{
+  "type": "DROP_SHADOW",
+  "color": {"r":0,"g":0,"b":0,"a":0.2},
+  "offset": {"x":0,"y":4},
+  "radius": 12,
+  "spread": 0
+}]</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="docs-group">
+          <div class="docs-group-title">顶层支持数组</div>
+          <div class="docs-item">
+            <div class="docs-item-header" onclick="toggleDocs(this)">
+              <span>一次创建多个节点</span>
+              <i class="chevron">›</i>
+            </div>
+            <div class="docs-item-body">
+              <pre>[
+  { "type": "RECTANGLE", ... },
+  { "type": "TEXT", ... }
+]</pre>
+              <p>多个节点会自动水平排列，间距 40px。</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <button class="btn-primary" id="btn-create">
+      <span id="btn-label">✦ 创建图层</span>
+    </button>
+  </div>
+
+  <script>
+    // ── Templates data ─────────────────────────────────────────────────────
+    const TEMPLATES = [
+      {
+        name: '卡片组件',
+        desc: '带阴影的圆角卡片，含标题和描述',
+        icon: '🃏',
+        color: '#1a2535',
+        json: {
+          type: 'FRAME', name: 'Card', width: 320, height: 160,
+          x: 0, y: 0, cornerRadius: 12,
+          fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+          effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.1 }, offset: { x: 0, y: 4 }, radius: 16, spread: 0 }],
+          children: [
+            { type: 'TEXT', name: 'Title', x: 24, y: 24, characters: '卡片标题', fontSize: 18, fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#1A1A2E' }] },
+            { type: 'TEXT', name: 'Description', x: 24, y: 56, characters: '这是卡片的描述文本，支持多行内容展示。', fontSize: 13, fontName: { family: 'Inter', style: 'Regular' }, fills: [{ type: 'SOLID', color: '#666680' }] },
+            { type: 'RECTANGLE', name: 'Divider', x: 24, y: 100, width: 272, height: 1, fills: [{ type: 'SOLID', color: '#EBEBF0' }] },
+            { type: 'RECTANGLE', name: 'Tag', x: 24, y: 120, width: 60, height: 24, cornerRadius: 12, fills: [{ type: 'SOLID', color: '#EEF5FF' }] },
+            { type: 'TEXT', name: 'Tag Text', x: 36, y: 126, characters: 'UI', fontSize: 11, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#18A0FB' }] }
+          ]
+        }
+      },
+      {
+        name: '主要按钮',
+        desc: '蓝色填充按钮，含悬停变体',
+        icon: '🔘',
+        color: '#0d1f35',
+        json: [
+          {
+            type: 'FRAME', name: 'Button / Primary', width: 140, height: 44,
+            cornerRadius: 8, fills: [{ type: 'SOLID', color: '#18A0FB' }],
+            layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER',
+            paddingLeft: 20, paddingRight: 20,
+            children: [
+              { type: 'TEXT', name: 'Label', characters: '确认', fontSize: 14, fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#FFFFFF' }] }
+            ]
+          },
+          {
+            type: 'FRAME', name: 'Button / Secondary', x: 160, width: 140, height: 44,
+            cornerRadius: 8, fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+            strokes: [{ type: 'SOLID', color: '#D0D5DD' }], strokeWeight: 1.5,
+            layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER',
+            paddingLeft: 20, paddingRight: 20,
+            children: [
+              { type: 'TEXT', name: 'Label', characters: '取消', fontSize: 14, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#374151' }] }
+            ]
+          }
+        ]
+      },
+      {
+        name: '导航栏',
+        desc: '顶部导航含 Logo 和菜单',
+        icon: '🧭',
+        color: '#1a1a2e',
+        json: {
+          type: 'FRAME', name: 'Navbar', width: 1280, height: 64,
+          fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+          strokes: [{ type: 'SOLID', color: '#E5E7EB' }], strokeWeight: 1,
+          layoutMode: 'HORIZONTAL', counterAxisAlignItems: 'CENTER',
+          paddingLeft: 40, paddingRight: 40, itemSpacing: 32,
+          children: [
+            { type: 'RECTANGLE', name: 'Logo', width: 100, height: 32, cornerRadius: 6, fills: [{ type: 'SOLID', color: '#18A0FB' }] },
+            { type: 'TEXT', name: 'Nav/Home', characters: '首页', fontSize: 14, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#111827' }] },
+            { type: 'TEXT', name: 'Nav/Product', characters: '产品', fontSize: 14, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#6B7280' }] },
+            { type: 'TEXT', name: 'Nav/Pricing', characters: '定价', fontSize: 14, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#6B7280' }] },
+            { type: 'TEXT', name: 'Nav/Blog', characters: '博客', fontSize: 14, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#6B7280' }] },
+            { type: 'FRAME', name: 'Spacer', width: 1, height: 1, fills: [], layoutAlign: 'STRETCH' },
+            { type: 'FRAME', name: 'CTA Button', width: 100, height: 38, cornerRadius: 8, fills: [{ type: 'SOLID', color: '#18A0FB' }], layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', children: [{ type: 'TEXT', name: 'CTA', characters: '开始使用', fontSize: 13, fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#FFFFFF' }] }] }
+          ]
+        }
+      },
+      {
+        name: '表单输入框',
+        desc: '含标签和占位符的输入组件',
+        icon: '📝',
+        color: '#1f1a2e',
+        json: {
+          type: 'FRAME', name: 'Input Field', width: 320, height: 72,
+          fills: [],
+          layoutMode: 'VERTICAL', primaryAxisAlignItems: 'MIN', itemSpacing: 6,
+          children: [
+            { type: 'TEXT', name: 'Label', characters: '邮箱地址', fontSize: 13, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#374151' }] },
+            {
+              type: 'FRAME', name: 'Input Box', width: 320, height: 44,
+              cornerRadius: 8, fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+              strokes: [{ type: 'SOLID', color: '#D1D5DB' }], strokeWeight: 1.5,
+              layoutMode: 'HORIZONTAL', counterAxisAlignItems: 'CENTER',
+              paddingLeft: 14, paddingRight: 14,
+              children: [
+                { type: 'TEXT', name: 'Placeholder', characters: 'you@example.com', fontSize: 14, fontName: { family: 'Inter', style: 'Regular' }, fills: [{ type: 'SOLID', color: '#9CA3AF' }] }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        name: '数据统计卡',
+        desc: '三列统计数据展示',
+        icon: '📊',
+        color: '#1a2e1a',
+        json: {
+          type: 'FRAME', name: 'Stats Row', width: 760, height: 100,
+          fills: [],
+          layoutMode: 'HORIZONTAL', counterAxisAlignItems: 'CENTER', itemSpacing: 16,
+          children: ['日活用户', '月收入', '转化率'].map((label, i) => ({
+            type: 'FRAME', name: `Stat / ${label}`,
+            width: 236, height: 100, cornerRadius: 10,
+            fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+            effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.06 }, offset: { x: 0, y: 2 }, radius: 8 }],
+            layoutMode: 'VERTICAL', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN',
+            paddingLeft: 20, paddingRight: 20, paddingTop: 16, paddingBottom: 16, itemSpacing: 4,
+            children: [
+              { type: 'TEXT', name: 'Label', characters: label, fontSize: 12, fontName: { family: 'Inter', style: 'Regular' }, fills: [{ type: 'SOLID', color: '#6B7280' }] },
+              { type: 'TEXT', name: 'Value', characters: ['12,480', '¥48,300', '3.68%'][i], fontSize: 22, fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#111827' }] },
+              { type: 'TEXT', name: 'Change', characters: ['↑ 8.1%', '↑ 12.5%', '↑ 0.4%'][i], fontSize: 11, fontName: { family: 'Inter', style: 'Medium' }, fills: [{ type: 'SOLID', color: '#10B981' }] }
+            ]
+          }))
+        }
+      },
+      {
+        name: '色板',
+        desc: '6 个颜色样本展示',
+        icon: '🎨',
+        color: '#2e1a1a',
+        json: {
+          type: 'FRAME', name: 'Color Palette', width: 348, height: 64,
+          fills: [],
+          layoutMode: 'HORIZONTAL', itemSpacing: 12,
+          children: ['#EF4444','#F59E0B','#10B981','#3B82F6','#8B5CF6','#EC4899'].map((hex, i) => ({
+            type: 'FRAME', name: `Swatch / ${hex}`,
+            width: 48, height: 64, cornerRadius: 10,
+            fills: [{ type: 'SOLID', color: hex }],
+            effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.15 }, offset: { x: 0, y: 3 }, radius: 8 }]
+          }))
+        }
+      }
+    ];
+
+    // ── DOM refs ────────────────────────────────────────────────────────────
+    const textarea   = document.getElementById('json-input');
+    const charCount  = document.getElementById('char-count');
+    const statusBar  = document.getElementById('status-bar');
+    const statusText = document.getElementById('status-text');
+    const btnCreate  = document.getElementById('btn-create');
+    const btnLabel   = document.getElementById('btn-label');
+    const optSelect  = document.getElementById('opt-select');
+    const optZoom    = document.getElementById('opt-zoom');
+
+    // ── Tab switching ───────────────────────────────────────────────────────
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+      });
+    });
+
+    // ── Textarea ────────────────────────────────────────────────────────────
+    textarea.addEventListener('input', () => {
+      const len = textarea.value.length;
+      charCount.textContent = len > 0 ? `${len.toLocaleString()} 字符` : '0 字符';
+      textarea.classList.remove('error');
+      setStatus('idle');
+    });
+
+    textarea.addEventListener('keydown', e => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = textarea.selectionStart;
+        textarea.value = textarea.value.slice(0, s) + '  ' + textarea.value.slice(textarea.selectionEnd);
+        textarea.selectionStart = textarea.selectionEnd = s + 2;
+      }
+    });
+
+    // ── Editor buttons ──────────────────────────────────────────────────────
+    document.getElementById('btn-format').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse(textarea.value);
+        textarea.value = JSON.stringify(parsed, null, 2);
+        charCount.textContent = `${textarea.value.length.toLocaleString()} 字符`;
+        textarea.classList.remove('error');
+        setStatus('idle', '💡 JSON 已格式化');
+      } catch (e) {
+        textarea.classList.add('error');
+        setStatus('error', `格式化失败: ${e.message}`);
+      }
+    });
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      textarea.value = '';
+      charCount.textContent = '0 字符';
+      textarea.classList.remove('error');
+      setStatus('idle');
+      textarea.focus();
+    });
+
+    document.getElementById('btn-copy').addEventListener('click', () => {
+      if (!textarea.value.trim()) return;
+      navigator.clipboard.writeText(textarea.value).then(() => {
+        setStatus('idle', '📋 已复制到剪贴板');
+      }).catch(() => {
+        textarea.select();
+        document.execCommand('copy');
+        setStatus('idle', '📋 已复制到剪贴板');
+      });
+    });
+
+    document.getElementById('btn-paste').addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          textarea.value = text;
+          charCount.textContent = `${text.length.toLocaleString()} 字符`;
+          setStatus('idle', '📋 已从剪贴板粘贴');
+        }
+      } catch (e) {
+        setStatus('idle', '⚠️ 请手动粘贴 (Ctrl+V / ⌘V)');
+      }
+    });
+
+    // ── Templates ───────────────────────────────────────────────────────────
+    const grid = document.getElementById('templates-grid');
+    TEMPLATES.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'template-card';
+      card.innerHTML = `
+        <div class="template-icon" style="background:${t.color}">${t.icon}</div>
+        <div class="template-info">
+          <div class="template-name">${t.name}</div>
+          <div class="template-desc">${t.desc}</div>
+        </div>
+        <span class="template-arrow">›</span>
+      `;
+      card.addEventListener('click', () => {
+        textarea.value = JSON.stringify(t.json, null, 2);
+        charCount.textContent = `${textarea.value.length.toLocaleString()} 字符`;
+        textarea.classList.remove('error');
+        // Switch to editor tab
+        document.querySelector('.tab[data-tab="editor"]').click();
+        setStatus('idle', `✦ 已加载模板「${t.name}」`);
+      });
+      grid.appendChild(card);
+    });
+
+    // ── Docs accordion ──────────────────────────────────────────────────────
+    function toggleDocs(header) {
+      const body = header.nextElementSibling;
+      const chevron = header.querySelector('.chevron');
+      const isOpen = body.classList.contains('open');
+      body.classList.toggle('open', !isOpen);
+      chevron.classList.toggle('open', !isOpen);
+    }
+    window.toggleDocs = toggleDocs;
+
+    // ── Status helper ───────────────────────────────────────────────────────
+    function setStatus(type, msg = '') {
+      statusBar.className = `status-bar ${type}`;
+      const icons = { idle: '💡', success: '✅', error: '❌', loading: '' };
+      const spinner = type === 'loading' ? '<div class="spinner"></div>' : `<span class="status-icon">${icons[type]}</span>`;
+      if (msg) {
+        statusBar.innerHTML = `${spinner}<span class="status-text" id="status-text">${msg}</span>`;
+      } else {
+        statusBar.innerHTML = `${spinner}<span class="status-text" id="status-text">准备就绪 — 输入 JSON 后点击"创建图层"</span>`;
+      }
+    }
+
+    // ── Create button ───────────────────────────────────────────────────────
+    btnCreate.addEventListener('click', () => {
+      const json = textarea.value.trim();
+      if (!json) {
+        setStatus('error', '请先输入 JSON 内容');
+        textarea.classList.add('error');
+        textarea.focus();
+        return;
+      }
+
+      // Validate JSON before sending
+      try {
+        JSON.parse(json);
+        textarea.classList.remove('error');
+      } catch (e) {
+        textarea.classList.add('error');
+        setStatus('error', `JSON 语法错误: ${e.message}`);
+        return;
+      }
+
+      // Show loading state
+      btnCreate.disabled = true;
+      btnLabel.innerHTML = '<div class="spinner" style="border-color:rgba(255,255,255,.3);border-top-color:#fff"></div> 创建中…';
+      setStatus('loading', '正在创建图层，请稍候…');
+
+      parent.postMessage({
+        pluginMessage: {
+          type: 'create-from-json',
+          json,
+          options: {
+            autoSelect: optSelect.checked,
+            autoZoom: optZoom.checked
+          }
+        }
+      }, '*');
+    });
+
+    // ════════════════════════════════════════════════════════════════════════
+    // JSON CONVERTER
+    // ════════════════════════════════════════════════════════════════════════
+
+    const NODE_TYPES = ['FRAME','RECTANGLE','ELLIPSE','TEXT','GROUP','LINE','VECTOR','STAR','POLYGON','COMPONENT','INSTANCE','SECTION'];
+
+    function weightToStyle(w) {
+      if (w <= 100) return 'Thin';
+      if (w <= 200) return 'ExtraLight';
+      if (w <= 300) return 'Light';
+      if (w <= 400) return 'Regular';
+      if (w <= 500) return 'Medium';
+      if (w <= 600) return 'SemiBold';
+      if (w <= 700) return 'Bold';
+      if (w <= 800) return 'ExtraBold';
+      return 'Black';
+    }
+
+    // ── Format detection ────────────────────────────────────────────────────
+    function detectFormat(data) {
+      if (!data || typeof data !== 'object') return 'unknown';
+
+      // Full Figma file export
+      if (data.document && data.schemaVersion !== undefined) return 'figma-file';
+
+      // Array
+      if (Array.isArray(data)) {
+        if (data.length === 0) return 'unknown';
+        const f = data[0];
+        if (f && f.absoluteBoundingBox) return 'figma-api';
+        if (f && f.type && NODE_TYPES.includes((f.type || '').toUpperCase())) return 'plugin';
+        if (f && typeof f === 'object' && !f.type) return 'data-array';
+        return 'unknown';
+      }
+
+      // Single object
+      if (data.absoluteBoundingBox) return 'figma-api';
+      if (data.type && NODE_TYPES.includes((data.type || '').toUpperCase())) return 'plugin';
+
+      // Design tokens: W3C ($value/$type) or Style Dictionary (value+type)
+      const vals = Object.values(data);
+      if (vals.some(v => v && typeof v === 'object' && ('$value' in v || '$type' in v))) return 'design-tokens';
+      if (vals.some(v => v && typeof v === 'object' && 'value' in v && typeof v.value !== 'object')) return 'design-tokens';
+      // Nested token groups
+      if (vals.some(v => v && typeof v === 'object' && Object.values(v).some(vv => vv && ('$value' in vv || ('value' in vv))))) return 'design-tokens';
+
+      return 'unknown';
+    }
+
+    const FORMAT_LABELS = {
+      'plugin':        ['✓ 插件原生格式', 'plugin'],
+      'figma-api':     ['⟳ Figma API 导出', 'figma-api'],
+      'figma-file':    ['⟳ Figma 完整文件', 'figma-file'],
+      'design-tokens': ['◈ Design Tokens', 'design-tokens'],
+      'data-array':    ['⊞ 数据表格', 'data-array'],
+      'unknown':       ['? 未知格式', 'unknown'],
+    };
+
+    // ── Convert dispatch ─────────────────────────────────────────────────────
+    function convertJSON(data, format) {
+      if (format === 'plugin') return data; // passthrough
+      if (format === 'figma-file') return convertFigmaFile(data);
+      if (format === 'figma-api') {
+        const nodes = Array.isArray(data) ? data : [data];
+        const result = nodes.map(n => convertFigmaApiNode(n, { x: n.absoluteBoundingBox?.x || 0, y: n.absoluteBoundingBox?.y || 0 }));
+        return result.length === 1 ? result[0] : result;
+      }
+      if (format === 'design-tokens') return convertDesignTokens(data);
+      if (format === 'data-array') return convertDataArray(data);
+      throw new Error('无法识别格式，请检查输入');
+    }
+
+    // ── Figma full file ──────────────────────────────────────────────────────
+    function convertFigmaFile(data) {
+      const page = data.document?.children?.[0];
+      if (!page) throw new Error('找不到 document.children[0]（页面节点）');
+      const nodes = page.children || [];
+      const result = nodes.map(n => convertFigmaApiNode(n, { x: n.absoluteBoundingBox?.x || 0, y: n.absoluteBoundingBox?.y || 0 }));
+      return result.length === 1 ? result[0] : result;
+    }
+
+    // ── Figma API node ───────────────────────────────────────────────────────
+    function convertFigmaApiNode(node, parentOrigin) {
+      const box = node.absoluteBoundingBox || {};
+      const originX = parentOrigin.x;
+      const originY = parentOrigin.y;
+
+      const out = {
+        type: node.type,
+        name: node.name,
+        x: (box.x || 0) - originX,
+        y: (box.y || 0) - originY,
+        width:  box.width  || 100,
+        height: box.height || 100,
+      };
+
+      // Common visual props
+      if (node.fills?.length)   out.fills   = node.fills;
+      if (node.strokes?.length) out.strokes = node.strokes;
+      if (node.strokeWeight)    out.strokeWeight = node.strokeWeight;
+      if (node.strokeAlign)     out.strokeAlign  = node.strokeAlign;
+      if (node.opacity !== undefined && node.opacity !== 1) out.opacity = node.opacity;
+      if (node.effects?.length) out.effects  = node.effects;
+      if (node.blendMode && node.blendMode !== 'NORMAL') out.blendMode = node.blendMode;
+
+      // Corner radius
+      if (node.cornerRadius)       out.cornerRadius       = node.cornerRadius;
+      if (node.topLeftRadius)      out.topLeftRadius      = node.topLeftRadius;
+      if (node.topRightRadius)     out.topRightRadius     = node.topRightRadius;
+      if (node.bottomLeftRadius)   out.bottomLeftRadius   = node.bottomLeftRadius;
+      if (node.bottomRightRadius)  out.bottomRightRadius  = node.bottomRightRadius;
+      if (node.clipsContent !== undefined) out.clipsContent = node.clipsContent;
+
+      // Auto Layout
+      if (node.layoutMode && node.layoutMode !== 'NONE') {
+        out.layoutMode = node.layoutMode;
+        ['primaryAxisSizingMode','counterAxisSizingMode',
+         'primaryAxisAlignItems','counterAxisAlignItems',
+         'paddingLeft','paddingRight','paddingTop','paddingBottom','itemSpacing'
+        ].forEach(k => { if (node[k] !== undefined) out[k] = node[k]; });
+      }
+
+      // Text
+      if (node.type === 'TEXT') {
+        out.characters = node.characters || '';
+        delete out.width; delete out.height;
+        out.textAutoResize = 'WIDTH_AND_HEIGHT';
+        if (node.style) {
+          const s = node.style;
+          if (s.fontSize)   out.fontSize = s.fontSize;
+          if (s.fontFamily) out.fontName = { family: s.fontFamily, style: weightToStyle(s.fontWeight || 400) };
+          if (s.textAlignHorizontal) out.textAlignHorizontal = s.textAlignHorizontal;
+          if (s.textAlignVertical)   out.textAlignVertical   = s.textAlignVertical;
+          if (s.letterSpacing)  out.letterSpacing = { value: s.letterSpacing,  unit: 'PIXELS' };
+          if (s.lineHeightPx)   out.lineHeight    = { value: s.lineHeightPx,   unit: 'PIXELS' };
+          if (s.textDecoration) out.textDecoration = s.textDecoration;
+          if (s.textCase)       out.textCase       = s.textCase;
+        }
+      }
+
+      // Children (use this node's box as new origin for children)
+      if (node.children && ['FRAME','GROUP','COMPONENT','INSTANCE','SECTION'].includes(node.type)) {
+        const childOrigin = { x: box.x || 0, y: box.y || 0 };
+        out.children = node.children.map(c => convertFigmaApiNode(c, childOrigin));
+      }
+
+      return out;
+    }
+
+    // ── Design Tokens ────────────────────────────────────────────────────────
+    function convertDesignTokens(tokens) {
+      const colors = [];
+      const typography = [];
+
+      function walk(obj, path) {
+        for (const [k, v] of Object.entries(obj)) {
+          if (!v || typeof v !== 'object') continue;
+          const p = path ? `${path}/${k}` : k;
+          // W3C: { $value, $type }  or SD: { value, type }
+          const raw   = v.$value ?? v.value;
+          const type  = (v.$type  ?? v.type ?? '').toLowerCase();
+          if (raw !== undefined) {
+            const isColor = type === 'color' || (typeof raw === 'string' && /^#[0-9a-f]{3,8}$/i.test(raw));
+            const isTypo  = type === 'typography' || (typeof raw === 'object' && (raw.fontFamily || raw.fontSize));
+            if (isColor) colors.push({ name: p, hex: typeof raw === 'string' ? raw : '#888' });
+            else if (isTypo) typography.push({ name: p, value: typeof raw === 'object' ? raw : {} });
+          } else {
+            walk(v, p);
+          }
+        }
+      }
+      walk(tokens, '');
+
+      if (colors.length === 0 && typography.length === 0) throw new Error('未找到颜色或字体 token');
+
+      const result = [];
+      const PAD = 20, SW = 72, SH = 72, GAP = 12;
+
+      // ── Color palette frame
+      if (colors.length > 0) {
+        const cols = Math.min(colors.length, 8);
+        const rows = Math.ceil(colors.length / cols);
+        const W = PAD * 2 + cols * SW + (cols - 1) * GAP;
+        const H = PAD + 40 + rows * (SH + 28) + (rows - 1) * GAP + PAD;
+
+        result.push({
+          type: 'FRAME', name: '🎨 Color Tokens',
+          x: 0, y: 0, width: W, height: H,
+          cornerRadius: 12,
+          fills: [{ type: 'SOLID', color: '#F8F9FA' }],
+          children: [
+            { type: 'TEXT', name: 'title', x: PAD, y: PAD, characters: 'Color Tokens', fontSize: 15,
+              fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#111827' }] },
+            ...colors.map((c, i) => {
+              const col = i % cols, row = Math.floor(i / cols);
+              const x = PAD + col * (SW + GAP);
+              const y = PAD + 36 + row * (SH + 28 + GAP);
+              return {
+                type: 'FRAME', name: c.name, x, y, width: SW, height: SH + 28, fills: [],
+                children: [
+                  { type: 'RECTANGLE', name: 'swatch', x: 0, y: 0, width: SW, height: SH,
+                    cornerRadius: 8, fills: [{ type: 'SOLID', color: c.hex }],
+                    effects: [{ type: 'DROP_SHADOW', color: { r:0,g:0,b:0,a:0.12 }, offset:{x:0,y:2}, radius:6 }] },
+                  { type: 'TEXT', name: 'label', x: 0, y: SH + 4, characters: c.name.split('/').pop(),
+                    fontSize: 10, fontName: { family: 'Inter', style: 'Medium' },
+                    fills: [{ type: 'SOLID', color: '#374151' }], textAlignHorizontal: 'CENTER' },
+                  { type: 'TEXT', name: 'hex', x: 0, y: SH + 16, characters: c.hex.toUpperCase(),
+                    fontSize: 9, fontName: { family: 'Inter', style: 'Regular' },
+                    fills: [{ type: 'SOLID', color: '#9CA3AF' }], textAlignHorizontal: 'CENTER' },
+                ]
+              };
+            })
+          ]
+        });
+      }
+
+      // ── Typography samples frame
+      if (typography.length > 0) {
+        const W = 420, ROW = 68;
+        result.push({
+          type: 'FRAME', name: '✍ Typography Tokens',
+          x: colors.length > 0 ? (result[0].width + 40) : 0, y: 0,
+          width: W, height: PAD + 36 + typography.length * (ROW + 8) + PAD,
+          cornerRadius: 12, fills: [{ type: 'SOLID', color: '#F8F9FA' }],
+          children: [
+            { type: 'TEXT', name: 'title', x: PAD, y: PAD, characters: 'Typography Tokens', fontSize: 15,
+              fontName: { family: 'Inter', style: 'SemiBold' }, fills: [{ type: 'SOLID', color: '#111827' }] },
+            ...typography.map((t, i) => {
+              const v = t.value, fs = parseInt(v.fontSize) || 16;
+              const fw = parseInt(v.fontWeight) || 400;
+              return {
+                type: 'FRAME', name: t.name, x: PAD, y: PAD + 36 + i * (ROW + 8),
+                width: W - PAD * 2, height: ROW, cornerRadius: 8,
+                fills: [{ type: 'SOLID', color: '#FFFFFF' }],
+                children: [
+                  { type: 'TEXT', name: 'sample', x: 12, y: 10,
+                    characters: `Aa — ${t.name.split('/').pop()}`,
+                    fontSize: Math.min(fs, 22),
+                    fontName: { family: v.fontFamily || 'Inter', style: weightToStyle(fw) },
+                    fills: [{ type: 'SOLID', color: '#111827' }] },
+                  { type: 'TEXT', name: 'meta', x: 12, y: 42,
+                    characters: `${v.fontFamily || 'Inter'}  ·  ${fs}px  ·  ${fw}`,
+                    fontSize: 10, fontName: { family: 'Inter', style: 'Regular' },
+                    fills: [{ type: 'SOLID', color: '#9CA3AF' }] }
+                ]
+              };
+            })
+          ]
+        });
+      }
+
+      return result.length === 1 ? result[0] : result;
+    }
+
+    // ── Data Array → Table ───────────────────────────────────────────────────
+    function convertDataArray(data) {
+      if (!Array.isArray(data) || data.length === 0) throw new Error('数组为空');
+      const keys  = Object.keys(data[0]);
+      const colW  = Math.max(120, Math.min(180, Math.floor(560 / keys.length)));
+      const rowH  = 40, headerH = 44;
+      const W = keys.length * colW;
+      const H = headerH + data.length * rowH + 1;
+      const children = [];
+
+      // Header background
+      children.push({ type:'RECTANGLE', name:'header-bg', x:0, y:0, width:W, height:headerH,
+        fills:[{ type:'SOLID', color:'#1E3A5F' }] });
+
+      keys.forEach((k, ci) => {
+        // Header text
+        children.push({ type:'TEXT', name:`head/${k}`, x: ci*colW+14, y:13, characters:String(k),
+          fontSize:12, fontName:{family:'Inter',style:'SemiBold'},
+          fills:[{ type:'SOLID', color:'#FFFFFF' }] });
+        // Column separator
+        if (ci > 0) children.push({ type:'RECTANGLE', name:`vsep/${ci}`, x:ci*colW, y:0, width:1, height:H,
+          fills:[{ type:'SOLID', color:'#E5E7EB' }] });
+      });
+
+      data.forEach((row, ri) => {
+        const y = headerH + ri * rowH;
+        // Row separator
+        children.push({ type:'RECTANGLE', name:`hsep/${ri}`, x:0, y, width:W, height:1,
+          fills:[{ type:'SOLID', color:'#E5E7EB' }] });
+        // Alternate bg
+        if (ri % 2 === 1) children.push({ type:'RECTANGLE', name:`rowbg/${ri}`,
+          x:0, y:y+1, width:W, height:rowH-1, fills:[{ type:'SOLID', color:'#F9FAFB' }] });
+        keys.forEach((k, ci) => {
+          const val = row[k];
+          const text = val === null || val === undefined ? '—' : String(val);
+          children.push({ type:'TEXT', name:`cell/${ri}/${k}`, x:ci*colW+14, y:y+12,
+            characters:text, fontSize:12, fontName:{family:'Inter',style:'Regular'},
+            fills:[{ type:'SOLID', color:'#1F2937' }] });
+        });
+      });
+
+      return {
+        type:'FRAME', name:'Data Table', x:0, y:0, width:W, height:H,
+        fills:[{ type:'SOLID', color:'#FFFFFF' }], cornerRadius:10,
+        strokes:[{ type:'SOLID', color:'#E5E7EB' }], strokeWeight:1,
+        clipsContent:true,
+        effects:[{ type:'DROP_SHADOW', color:{r:0,g:0,b:0,a:0.08}, offset:{x:0,y:4}, radius:16 }],
+        children
+      };
+    }
+
+    // ── Converter UI wiring ──────────────────────────────────────────────────
+    const convInput  = document.getElementById('conv-input');
+    const convOutput = document.getElementById('conv-output');
+    const fmtBadge   = document.getElementById('fmt-badge');
+    const convStatus = document.getElementById('conv-status');
+    const btnConvert = document.getElementById('btn-convert');
+    const btnSend    = document.getElementById('btn-send-editor');
+    let convertedJSON = null;
+
+    function updateBadge(fmt) {
+      const [label, cls] = FORMAT_LABELS[fmt] || ['? 未知', 'unknown'];
+      fmtBadge.textContent = label;
+      fmtBadge.className = `format-badge ${cls}`;
+    }
+
+    convInput.addEventListener('input', () => {
+      convertedJSON = null;
+      convOutput.value = '';
+      btnSend.disabled = true;
+      btnSend.classList.remove('active');
+      const txt = convInput.value.trim();
+      if (!txt) { updateBadge('unknown'); convStatus.innerHTML = '<span style="color:var(--text-secondary)">输入 JSON 后自动检测格式</span>'; return; }
+      try {
+        const data = JSON.parse(txt);
+        const fmt = detectFormat(data);
+        updateBadge(fmt);
+        if (fmt === 'plugin') {
+          convStatus.innerHTML = '<span style="color:var(--success)">✓ 已是插件格式，无需转换</span>';
+          convertedJSON = data;
+          convOutput.value = JSON.stringify(data, null, 2);
+          btnSend.disabled = false;
+          btnSend.classList.add('active');
+        } else if (fmt === 'unknown') {
+          convStatus.innerHTML = '<span style="color:var(--warning)">⚠ 格式未知，尝试点击"转换"</span>';
+        } else {
+          const labels = { 'figma-api':'Figma API 节点', 'figma-file':'Figma 完整文件', 'design-tokens':'Design Tokens', 'data-array':'数据表格数组' };
+          convStatus.innerHTML = `<span style="color:var(--accent)">检测到 ${labels[fmt] || fmt}，点击"转换"</span>`;
+        }
+      } catch(e) {
+        updateBadge('unknown');
+        convStatus.innerHTML = `<span style="color:var(--error)">JSON 语法错误: ${e.message}</span>`;
+      }
+    });
+
+    btnConvert.addEventListener('click', () => {
+      const txt = convInput.value.trim();
+      if (!txt) return;
+      try {
+        const data = JSON.parse(txt);
+        const fmt = detectFormat(data);
+        if (fmt === 'unknown') throw new Error('无法识别格式，请检查是否为支持的 JSON 结构');
+        const result = convertJSON(data, fmt);
+        convertedJSON = result;
+        convOutput.value = JSON.stringify(result, null, 2);
+        btnSend.disabled = false;
+        btnSend.classList.add('active');
+        const nodeCount = Array.isArray(result) ? result.length : 1;
+        convStatus.innerHTML = `<span style="color:var(--success)">✓ 转换成功，将创建 ${nodeCount} 个根节点</span>`;
+      } catch(e) {
+        convOutput.value = '';
+        convertedJSON = null;
+        btnSend.disabled = true;
+        btnSend.classList.remove('active');
+        convStatus.innerHTML = `<span style="color:var(--error)">✗ ${e.message}</span>`;
+      }
+    });
+
+    btnSend.addEventListener('click', () => {
+      if (!convertedJSON) return;
+      const json = JSON.stringify(convertedJSON, null, 2);
+      textarea.value = json;
+      charCount.textContent = `${json.length.toLocaleString()} 字符`;
+      textarea.classList.remove('error');
+      document.querySelector('.tab[data-tab="editor"]').click();
+      setStatus('idle', '✦ 转换结果已发送到编辑器');
+      // Auto-create
+      btnCreate.click();
+    });
+
+    // ── Handle messages from plugin code ────────────────────────────────────
+    window.onmessage = (event) => {
+      const msg = event.data.pluginMessage;
+      if (!msg) return;
+
+      btnCreate.disabled = false;
+      btnLabel.textContent = '✦ 创建图层';
+
+      if (msg.type === 'success') {
+        const errMsg = msg.errors && msg.errors.length > 0
+          ? `（${msg.errors.length} 个节点失败）`
+          : '';
+        setStatus('success', `成功创建 ${msg.count} 个图层 ${errMsg}`);
+        if (msg.errors && msg.errors.length > 0) {
+          const errList = msg.errors.map(e => `<li>${e}</li>`).join('');
+          document.getElementById('status-text').innerHTML +=
+            `<ul class="error-list">${errList}</ul>`;
+        }
+      } else if (msg.type === 'error') {
+        textarea.classList.add('error');
+        setStatus('error', msg.message);
+      }
+    };
+  </script>
+</body>
+</html>
